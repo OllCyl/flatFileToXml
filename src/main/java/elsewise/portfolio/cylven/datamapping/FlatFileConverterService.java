@@ -42,12 +42,37 @@ public class FlatFileConverterService {
     public void convertAndLog() throws ParserConfigurationException, TransformerException {
         Document document = createDocument();
         try {
+            log.info("Starting flat file conversion...");
             Element people = document.createElement("people");
             document.appendChild(people);
 
+            // Group rows by person, each person segment starts with a P| row
             var personSegments = findSegmentsByType(flatFileReaderService.readInputLines(), RowType.PERSON);
             for (List<String> personRows : personSegments) {
-                Element person = createPerson(document, personRows);
+                if (!personRows.getFirst().startsWith(RowType.PERSON.prefix())) {
+                    throw new IllegalArgumentException("Invalid flat file: '" + personRows.getFirst()
+                            + "' — rows may not appear before the first person row (P|...).");
+                }
+
+                Element person = parseRow(document, RowType.PERSON, personRows.getFirst());
+
+                int firstFamilyRowIndex = findRowTypeIndex(personRows, RowType.FAMILY);
+
+                // Extract person property rows (everything between PERSON and FAMILY)
+                List<String> personPropertyRows = personRows.subList(1, firstFamilyRowIndex);
+                appendChildElements(document, person, personPropertyRows);
+
+                // Extract family rows (everything from first FAMILY onwards)
+                List<String> familyRows = personRows.subList(firstFamilyRowIndex, personRows.size());
+                var familySegments = findSegmentsByType(familyRows, RowType.FAMILY);
+
+                for (List<String> familySegment : familySegments) {
+                    Element familyNode = parseRow(document, RowType.FAMILY, familySegment.getFirst());
+                    appendChildElements(document, familyNode, familySegment.subList(1, familySegment.size()));
+
+                    person.appendChild(familyNode);
+                }
+
                 people.appendChild(person);
             }
         } catch (IllegalArgumentException e) {
@@ -77,33 +102,6 @@ public class FlatFileConverterService {
 
     private Document createDocument() throws ParserConfigurationException {
         return DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
-    }
-
-    private Element createPerson(Document document, List<String> rows) {
-
-        if (!rows.getFirst().startsWith(RowType.PERSON.prefix())) {
-            throw new IllegalArgumentException("Invalid flat file: '" + rows.getFirst()
-                    + "' — rows may not appear before the first person row (P|...).");
-        }
-
-        Element person = parseRow(document, RowType.PERSON, rows.getFirst());
-
-        int firstFamilyRowIndex = findRowTypeIndex(rows, RowType.FAMILY);
-
-        List<String> personPropertyRows = rows.subList(1, firstFamilyRowIndex);
-        appendChildElements(document, person, personPropertyRows);
-
-        List<String> familyRows = rows.subList(firstFamilyRowIndex, rows.size());
-        var familySegments = findSegmentsByType(familyRows, RowType.FAMILY);
-
-        for (List<String> familySegment : familySegments) {
-            Element familyNode = parseRow(document, RowType.FAMILY, familySegment.getFirst());
-            appendChildElements(document, familyNode, familySegment.subList(1, familySegment.size()));
-
-            person.appendChild(familyNode);
-        }
-
-        return person;
     }
 
     private static int findRowTypeIndex(List<String> rows, RowType type) {
