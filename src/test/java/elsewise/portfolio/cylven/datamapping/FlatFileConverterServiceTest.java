@@ -1,5 +1,6 @@
 package elsewise.portfolio.cylven.datamapping;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -14,6 +15,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,6 +41,14 @@ class FlatFileConverterServiceTest {
                     .toList()
                     .stream();
         }
+    }
+
+    @Test
+    void findSegmentsByTypeRejectsNonSegmentStartType() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> FlatFileConverterService.findSegmentsByType(List.of("T|123|456"), RowType.PHONE));
+
+        assertEquals("PHONE is not a segment-start row type", exception.getMessage());
     }
 
     @ParameterizedTest(name = "{0}")

@@ -87,22 +87,32 @@ public class FlatFileConverterService {
         }
 
         Element person = parseRow(document, RowType.PERSON, rows.getFirst());
-        
-        var familySegments = findSegmentsByType(rows.subList(1, rows.size()), RowType.FAMILY);
+
+        int firstFamilyRowIndex = findRowTypeIndex(rows, RowType.FAMILY);
+
+        List<String> personPropertyRows = rows.subList(1, firstFamilyRowIndex);
+        appendChildElements(document, person, personPropertyRows);
+
+        List<String> familyRows = rows.subList(firstFamilyRowIndex, rows.size());
+        var familySegments = findSegmentsByType(familyRows, RowType.FAMILY);
 
         for (List<String> familySegment : familySegments) {
+            Element familyNode = parseRow(document, RowType.FAMILY, familySegment.getFirst());
+            appendChildElements(document, familyNode, familySegment.subList(1, familySegment.size()));
 
-            if (!familySegment.getFirst().startsWith(RowType.FAMILY.prefix())) {
-                appendChildElements(document, person, familySegment);
-            } else {
-                Element familyNode = parseRow(document, RowType.FAMILY, familySegment.getFirst());
-                appendChildElements(document, familyNode, familySegment.subList(1, familySegment.size()));
-
-                person.appendChild(familyNode);
-            }
+            person.appendChild(familyNode);
         }
 
         return person;
+    }
+
+    private static int findRowTypeIndex(List<String> rows, RowType type) {
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).startsWith(type.prefix())) {
+                return i;
+            }
+        }
+        return rows.size();
     }
 
     private void appendChildElements(Document document, Element parent, List<String> rows) {
@@ -142,12 +152,15 @@ public class FlatFileConverterService {
         return element;
     }
 
-    private static List<List<String>> findSegmentsByType(List<String> rows, RowType type) {
+    static List<List<String>> findSegmentsByType(List<String> rows, RowType type) {
+        if (!type.isSegmentStart()) {
+            throw new IllegalArgumentException(type.name() + " is not a segment-start row type");
+        }
+
         List<List<String>> segments = new ArrayList<>();
         List<String> current = new ArrayList<>();
 
         for (String row : rows) {
-            // When we encounter a new prefix, we close the current segment and start a new one
             if (row.startsWith(type.prefix())) {
                 if (!current.isEmpty()) {
                     segments.add(current);
